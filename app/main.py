@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db, llm, reminders
+from . import db, llm, reminders, seed
 from .schemas import (
     CustomerDetail,
     CustomerSummary,
@@ -39,9 +39,21 @@ load_dotenv(BASE_DIR / ".env")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Create the SQLite tables on startup (safe to re-run)."""
+    """Create the SQLite tables on startup, then fill an empty database.
+
+    Free hosting wipes the SQLite file on every deploy, so seeding here is what
+    keeps the deployed demo from showing an empty dashboard. It only ever runs
+    when both tables are empty, and KHATABOL_SEED=0 turns it off for a real shop.
+    """
     db_path = db.init_db()
     print(f"[KhataBol] database ready at {db_path}")
+
+    seeded = seed.seed_if_empty(db_path)
+    if seeded:
+        print(
+            f"[KhataBol] demo data loaded: {seeded} customers "
+            f"(set {seed.SEED_ENV_VAR}=0 to keep a real shop's books clean)"
+        )
     yield
 
 

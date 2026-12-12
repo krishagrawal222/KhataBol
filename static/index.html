@@ -6,6 +6,18 @@
 <meta name="theme-color" content="#faf7f2">
 <meta name="description" content="KhataBol — bolkar udhaar likho, hisaab apne aap.">
 <title>KhataBol — udhaar ka hisaab</title>
+
+<!-- PWA: lets a shopkeeper put KhataBol on their phone's home screen and open
+     it full-screen, with no browser bars. The manifest icons are rendered PNGs
+     because Android's install prompt needs a raster icon, not an SVG. -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KhataBol">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -169,11 +181,29 @@
          a clean two-way switch between Entry and Dues. -->
     <details class="settings-box" id="settings-box">
       <summary class="settings-box__summary">
-        <span>Settings — dukaan ka naam, UPI ID</span>
-        <span class="badge" id="settings-badge" hidden>placeholder</span>
+        <span>Settings</span>
+        <span class="badges">
+          <span class="badge badge--demo" id="settings-demo-badge" hidden>demo data</span>
+          <span class="badge" id="settings-badge" hidden>placeholder</span>
+        </span>
       </summary>
 
       <div class="settings-box__body">
+        <!-- Shown by app.js only while the database still holds the eight
+             demo customers from app/seed.py. -->
+        <div class="demo-note" id="settings-demo-note" hidden>
+          <strong>Demo data</strong>
+          <p>
+            Yeh 8 customer sirf demo ke liye hain — naam, amount aur phone
+            number sab nakli hain. Free hosting par file reset hone par app
+            khud inhe dobara bana deti hai.
+          </p>
+          <p>
+            Apna asli hisaab shuru karne ke liye <code>data\khatabol.db</code>
+            delete karo aur <code>KHATABOL_SEED=0</code> set karo.
+          </p>
+        </div>
+
         <div class="field">
           <label class="field__label" for="shop-name-input">Dukaan ka naam</label>
           <input id="shop-name-input" class="input" type="text" maxlength="60"

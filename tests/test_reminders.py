@@ -37,6 +37,9 @@ sys.path.insert(0, str(ROOT))
 # Point the app at a scratch database BEFORE app.main is imported.
 TMP_DIR = Path(tempfile.mkdtemp(prefix="khatabol-reminder-test-"))
 os.environ["DATABASE_PATH"] = str(TMP_DIR / "test.db")
+# Keep the demo seeder out of the fixture database: these tests assert exact
+# customer counts and would otherwise count eight seeded strangers.
+os.environ["KHATABOL_SEED"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

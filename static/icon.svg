@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="KhataBol">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d97706"/>
+      <stop offset="1" stop-color="#b45309"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <text x="270" y="252" text-anchor="middle" dominant-baseline="central"
+        font-family="Segoe UI, Roboto, Noto Sans, Arial, sans-serif"
+        font-size="300" font-weight="700" fill="#ffffff">₹</text>
+</svg>

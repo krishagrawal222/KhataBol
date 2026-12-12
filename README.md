@@ -1,104 +1,260 @@
 # KhataBol
 
-Udhaar (credit) bookkeeping for small Indian shopkeepers — record a sale by
-speaking or typing in Gujarati, Hindi or Hinglish.
+**Bolkar udhaar likho.** A shopkeeper says one sentence — *"Ramesh ne 340 udhaar
+liya"* — and it becomes a proper ledger entry. In Gujarati, Hindi or Hinglish.
 
 Built for **Rack It Up 2026**.
 
-## Stack
+---
 
-- **FastAPI** (Python) — one process serves both the JSON API and the frontend
-- **SQLite** — a single file, no database server to install
-- **Plain HTML/CSS/JS** — no React, no npm, no build step
+## The problem
 
-## Run it on Windows
+India has roughly 13 million kirana shops, and most of them keep udhaar (credit)
+in a paper *khatta* book: one page per customer, written in a hurry, often in
+the middle of serving three other people. That book answers none of the three
+questions a shopkeeper actually needs every evening:
+
+- **Who** owes me money?
+- **How much**, in total?
+- **How long** has it been outstanding?
+
+The paper book also makes the awkward part worse. Chasing a neighbour for ₹340
+is a social problem, not a spreadsheet problem — so it gets postponed, and the
+debt quietly ages.
+
+Existing khata apps ask a shopkeeper to type in English on a smartphone
+keyboard. Many won't. KhataBol's answer is to stop asking them to learn a new
+interface: they already say the sentence out loud, so let them *say* it.
+
+## What it does
+
+| Feature | Detail |
+|---|---|
+| **Speak or type** | Web Speech API (`hi-IN` / `gu-IN` / `en-IN`) with a text box that always works as the fallback |
+| **Understands the sentence** | Gemini extracts the customer, amount, goods and whether credit was given or a payment received |
+| **Confirm before saving** | Nothing is written until *Confirm karo* is pressed. Amount and credit-vs-payment are the two biggest controls, and both are editable |
+| **Never flips the sign** | A grammar check decides credit-vs-payment *before* the model does, and wins when the sentence is explicit (see below) |
+| **Dues dashboard** | Total outstanding, then one card per customer, oldest debt first — "₹1100 · 67 din se" |
+| **Ledger** | Every entry for one customer, newest first, each with its running balance |
+| **Reminder + UPI** | Template message in Hinglish / Hindi / Gujarati, a copy button, a WhatsApp share link, and a `upi://pay` deep link |
+| **Works when the LLM doesn't** | No key, no network, a timeout or junk JSON — a deterministic regex parser still gets the name, amount and sign |
+| **Add to home screen** | PWA manifest, so it opens full-screen like an app |
+
+## How it works
+
+### One process, no build step
+
+```
+Phone (any browser)
+   static/index.html + app.js + styles.css     <- 4 screens, plain JS
+        |  fetch() JSON, same origin, no CORS
+        v
+FastAPI (uvicorn, port 8000)
+   POST /api/parse                        -> Gemini -> structured JSON
+   POST /api/entries                      -> the only write
+   GET  /api/customers                    -> dues dashboard
+   GET  /api/customers/{id}               -> one ledger
+   GET  /api/customers/{id}/reminder      -> message + UPI + wa.me links
+   GET/PUT /api/settings                  -> shop name, UPI ID
+        |
+        v
+   SQLite file at data/khatabol.db
+```
+
+One Python process serves both the API and the frontend, so deployment is one
+command and there is no CORS, no Node, no npm and no bundler anywhere.
+
+### The credit/payment rule — the thing that must never be wrong
+
+Every entry is stored **from the shopkeeper's point of view**, never the
+customer's:
+
+| Sentence | `type` | Effect on balance |
+|---|---|---|
+| "Ramesh ne 340 udhaar liya" | `gave_credit` | **+340** — he owes more |
+| "Ramesh ne 500 diya" | `got_payment` | **−500** — he owes less |
+| "રમેશે 450 ઉધાર લીધા" | `gave_credit` | **+450** |
+| "મહેશે 300 ચૂકવ્યા" | `got_payment` | **−300** |
+
+and the balance is always, in one place and one place only:
+
+```
+balance = SUM(gave_credit) - SUM(got_payment)
+```
+
+There is **no stored `balance` column**. A stored balance goes wrong the first
+time an entry is edited or deleted, so it is computed from `entries` on every
+read.
+
+Two independent things decide the sign, so a single bad guess cannot flip it:
+
+1. `detect_type()` in `app/llm.py` — pure grammar, no network. An explicit word
+   (`udhaar`, `उधार`, `ઉધાર` = credit; `diya`, `दिया`, `ચૂકવ્યું`, `jama` =
+   payment) settles it as a *strong* signal.
+2. Gemini, from the same sentence.
+
+If the grammar signal is strong it overrides the model. Everything is validated
+against the `EntryType` enum on the way out, so an invented third value becomes a
+visible "please pick one" on the confirm screen instead of a wrong balance.
+
+### How old is this udhaar? FIFO, not "first ever credit"
+
+Payments are applied to the **oldest** credits first. Credit ₹100 ninety days
+ago, credit ₹200 thirty days ago, payment ₹100 today: the payment clears the
+oldest credit, so the ₹200 still outstanding is reported as **30 days old**, not
+90. A naive `MIN(credit_date)` would nag the customer about a debt they already
+paid — the fastest way to lose a customer's trust.
+
+### The parser, and what happens when it fails
+
+```
+sentence
+  -> detect_type()            grammar, offline, instant
+  -> Gemini (8s wall clock)   strict JSON schema, temperature 0
+       -> validate against ParsedEntry (amount > 0, type in enum, name non-empty)
+       -> success: confidence from the model, source = "llm"
+       -> any failure (no key / 429 / timeout / bad JSON): regex fallback,
+          confidence 0.4, source = "fallback"
+```
+
+The fallback finds the amount with `(\d+)`, the name from the token before `ne`
+/ `ने` / `ને`, and the sign from the same grammar check. A parse under
+`confidence < 0.7` makes the amount field glow amber on the confirm screen, so
+the shopkeeper's eye goes to the number most likely to be wrong.
+
+`POST /api/parse` never writes to the database. That separation is what makes
+the confirm screen honest rather than decorative.
+
+### Data model
+
+```
+customers(id, name, name_key, phone, created_at)
+entries  (id, customer_id, type, amount, items_json, raw_text, entry_date, created_at)
+settings (key, value)     -- shop_name, upi_id, demo_seeded
+```
+
+`name_key` is the lowercased, whitespace-collapsed name, so "ramesh",
+"Ramesh " and "RAMESH" are **one** customer instead of three.
+
+## Run it locally on Windows
+
+Requires **Python 3.11+** (tested on 3.15). No Node, no Docker, no database
+server.
 
 ```cmd
 py -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env
+notepad .env
+```
+
+Put your Gemini key in `.env` (see below), save, then:
+
+```cmd
 .venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
-Then open <http://127.0.0.1:8000> (frontend) or <http://127.0.0.1:8000/docs> (API docs).
 
-### The Gemini API key
+Open <http://127.0.0.1:8000> for the app, or <http://127.0.0.1:8000/docs> for
+the interactive API docs.
 
-`app/llm.py` calls Gemini through the official `google-genai` SDK, so you need a
-free key:
+> **Why no `activate`?** Calling `.venv\Scripts\python.exe` directly sidesteps
+> the PowerShell execution-policy error that blocks
+> `.venv\Scripts\activate`, and it can never run the wrong Python.
 
-1. Open <https://aistudio.google.com/apikey> and sign in with a Google account.
-2. Click **Create API key** and copy it.
-3. Put it in your local `.env` (never in `.env.example`, never in code):
+### On a phone, same Wi-Fi
 
-   ```cmd
-   copy .env.example .env
-   notepad .env
-   ```
+```cmd
+.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+ipconfig
+```
 
-   Set `GEMINI_API_KEY=your-key-here` and save.
+Open `http://<your-ipv4>:8000` on the phone and allow Python through the Windows
+Firewall prompt. Voice input needs Chrome; the text box works everywhere.
 
-`.env` is gitignored, so the key never reaches GitHub. If the key is missing,
-wrong, or Google is slow, the app does **not** break — `app/llm.py` falls back to
-a regex parser that still extracts the name, amount and credit-vs-payment.
+## Environment variables
 
-Default model is `gemini-3.5-flash-lite` (fastest and cheapest on the free
-tier). Override it with `GEMINI_MODEL` in `.env`.
+Copy `.env.example` to `.env` and fill it in. **`.env` is gitignored — never
+commit a real key.** The three that matter:
 
-### Notes for Windows
+| Variable | Required | What it does |
+|---|---|---|
+| `GEMINI_API_KEY` | recommended | Google Gemini key for parsing. Free at <https://aistudio.google.com/apikey>. Without it the app still runs on the regex parser |
+| `SHOP_NAME` | optional | The shop's name in reminder messages. Only the **starting** value — once Settings is saved, the saved value wins |
+| `SHOP_UPI_ID` | optional | The UPI ID customers pay to. Defaults to the obvious placeholder `demo@upi`, and the UI says so until it is changed |
 
-- Always call the venv interpreter directly (`.venv\Scripts\python.exe -m ...`).
-  This sidesteps the PowerShell execution-policy problem that blocks
-  `.venv\Scripts\activate`, and it can never hit the wrong Python.
-- To test from a phone on the same Wi-Fi:
-  ```cmd
-  .venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-  ```
-  Find your PC's IPv4 with `ipconfig`, then open `http://<that-ip>:8000` on the
-  phone and allow Python through Windows Firewall when the popup appears.
+Also available:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Fastest + cheapest model on the free tier |
+| `GEMINI_TIMEOUT_SECONDS` | `8` | Wall-clock budget for one parse before the fallback answers |
+| `DATABASE_PATH` | `data/khatabol.db` | Where the SQLite file lives |
+| `KHATABOL_SEED` | `1` | Set to `0` to stop the demo data loading into an empty database |
+
+## Demo data
+
+Free hosting wipes the container filesystem on every deploy, so an empty
+database would greet every judge with a blank dashboard. On startup, **if and
+only if** both tables are empty, `app/seed.py` creates eight kirana customers
+with a realistic history: amounts from ₹40 to ₹1,500, ages from 1 to 67 days,
+some credits, some payments, names in Gujarati, Devanagari and Hinglish.
+
+It can never touch a real shop's books: a database with any row in it is left
+alone, and `KHATABOL_SEED=0` disables it entirely. The Settings screen shows a
+**Demo data** note while those customers are present, explaining how to start
+clean (delete `data/khatabol.db` and set `KHATABOL_SEED=0`).
+
+To load it manually: `.venv\Scripts\python.exe -m app.seed`
+
+## Tests
+
+Each script uses a throwaway SQLite file in `%TEMP%`, so `data/khatabol.db` is
+never touched. No pytest needed.
+
+```cmd
+.venv\Scripts\python.exe tests\test_parser.py
+.venv\Scripts\python.exe tests\test_api.py
+.venv\Scripts\python.exe tests\test_reminders.py
+```
+
+- `test_parser.py` — 20 sentences across Hinglish, Devanagari and Gujarati, half
+  credits and half payments; checks the type, the amount and the name for each,
+  and that the sign is never flipped.
+- `test_api.py` — balance arithmetic, name matching, FIFO ageing, validation.
+- `test_reminders.py` — dashboard totals, the three message templates, UPI/wa.me
+  encoding, the placeholder UPI warning, and that a settled customer is refused
+  a reminder.
 
 ## Project layout
 
 ```
 app/
-  main.py      FastAPI app, routes, static mount
-  db.py        SQLite schema, connections, queries
-  schemas.py   Pydantic models (the JSON contract)
-  llm.py       Gemini parser + deterministic regex fallback + sign guard
-  reminders.py Reminder templates (Hinglish/Hindi/Gujarati) + UPI & wa.me links
+  main.py       FastAPI app, routes, static mount, startup seeding
+  db.py         SQLite schema, queries, the one balance definition
+  schemas.py    Pydantic models — the JSON contract
+  llm.py        Gemini parser + grammar sign check + regex fallback
+  reminders.py  Reminder templates (3 languages) + UPI & wa.me links
+  seed.py       Eight demo customers, loaded into an empty database only
 tests/
-  test_parser.py     20 sentences across Hinglish, Hindi and Gujarati
-  test_api.py        balance, name matching, FIFO ageing, validation
-  test_reminders.py  dashboard, reminder templates, UPI encoding, settings
-data/          khatabol.db lives here (gitignored)
-static/        index.html, styles.css, app.js — no build step
+  test_parser.py  test_api.py  test_reminders.py
+static/
+  index.html    four screens in one page
+  styles.css    mobile-first, no framework
+  app.js        screen switching, fetch calls, Web Speech API
+  manifest.webmanifest, icon.svg, icons/    PWA install assets
+data/           khatabol.db lives here (gitignored)
 ```
 
+## Notes and limits
 
-## Data model
-
-Two tables, plus a settings table. No stored balance — it is always computed from `entries`.
-
-- `customers(id, name, name_key, phone, created_at)`
-- `entries(id, customer_id, type, amount, items_json, raw_text, entry_date, created_at)`
-- `settings(key, value)` — `shop_name` and `upi_id`, with `demo@upi` as the
-  clearly-marked placeholder default
-
-`type` is always from the **shopkeeper's** point of view:
-
-| Sentence | `type` | Balance |
-|---|---|---|
-| "Ramesh ne 340 udhaar liya" | `gave_credit` | **+340** (he owes more) |
-| "Ramesh ne 500 diya" | `got_payment` | **−500** |
-
-Balance = `SUM(credits) − SUM(payments)`.
-
-## Status
-
-- [x] Steps 1–3: scaffold, venv, SQLite schema, Pydantic models
-- [x] Step 4: Gemini parser (`app/llm.py`) + regex fallback + sign guard
-- [x] Step 5: `POST /api/parse`
-- [x] Steps 6–8: entries / customers endpoints
-- [x] Steps 9–10: capture + confirm screens, voice input
-- [x] Step 11: dues dashboard, per-customer ledger, bottom navigation
-- [x] Step 12: reminder templates (3 languages), UPI link, WhatsApp share, settings
-- [ ] Step 13: seed data and demo rehearsal
+- **No service worker**, so there is no offline mode. Parsing needs the network
+  unless the regex fallback is enough for you.
+- **Install prompts need HTTPS.** Deployed, Chrome offers "Install app". On a LAN
+  `http://192.168.x.x` address the browser menu's *Add to Home screen* still
+  works, but it is a shortcut, not a full install.
+- **SQLite on free hosting is ephemeral.** Great for a demo, not for a real
+  shop's books — that needs a persistent volume or Postgres.
+- **Amounts are stored as REAL**, rounded to 2 decimals. Fine for whole-rupee
+  kirana bills; switch to integer paise if this ever handles real accounting.
+- **No authentication.** Anyone who can reach the URL can read and write the
+  ledger. Fine for a hackathon demo, a blocker for production.

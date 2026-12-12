@@ -30,7 +30,10 @@ ENTRY_TYPES = (GAVE_CREDIT, GOT_PAYMENT)
 # demo can never send a customer's money to a stranger's account.
 DEFAULT_SHOP_NAME = "Meri Dukaan"
 DEFAULT_UPI_ID = "demo@upi"
-DEFAULT_SETTINGS = {"shop_name": DEFAULT_SHOP_NAME, "upi_id": DEFAULT_UPI_ID}
+
+# Set to "1" by app/seed.py when the demo customers are created, so the Settings
+# screen can label them honestly instead of implying the shopkeeper typed them.
+DEMO_FLAG_KEY = "demo_seeded"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS customers (
@@ -87,16 +90,30 @@ def get_connection(db_path: str | Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _env_default(name: str, fallback: str) -> str:
+    """A setting's starting value: the environment if set, else the constant.
+
+    Read at call time rather than import time, because main.py loads .env after
+    the module imports. SHOP_NAME / SHOP_UPI_ID are only the *initial* values —
+    once the shopkeeper saves settings in the app, the saved ones win.
+    """
+    return (os.getenv(name) or "").strip() or fallback
+
+
 def init_db(db_path: str | Path | None = None) -> Path:
     """Create the tables and indexes if they do not exist yet. Safe to re-run."""
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA)
-        # Seed the defaults once. INSERT OR IGNORE leaves a saved value alone,
-        # so re-running init_db never overwrites the shopkeeper's own settings.
+        # Seed the starting values once. INSERT OR IGNORE leaves a saved value
+        # alone, so re-running init_db never overwrites the shopkeeper's own
+        # settings; SHOP_NAME / SHOP_UPI_ID from .env apply on first run only.
         conn.executemany(
             "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
-            list(DEFAULT_SETTINGS.items()),
+            [
+                ("shop_name", _env_default("SHOP_NAME", DEFAULT_SHOP_NAME)),
+                ("upi_id", _env_default("SHOP_UPI_ID", DEFAULT_UPI_ID)),
+            ],
         )
         conn.commit()
     finally:
@@ -474,12 +491,17 @@ def get_settings(conn: sqlite3.Connection) -> dict:
         row["key"]: row["value"]
         for row in conn.execute("SELECT key, value FROM settings").fetchall()
     }
-    shop_name = (stored.get("shop_name") or "").strip() or DEFAULT_SHOP_NAME
-    upi_id = (stored.get("upi_id") or "").strip() or DEFAULT_UPI_ID
+    shop_name = (stored.get("shop_name") or "").strip() or _env_default(
+        "SHOP_NAME", DEFAULT_SHOP_NAME
+    )
+    upi_id = (stored.get("upi_id") or "").strip() or _env_default(
+        "SHOP_UPI_ID", DEFAULT_UPI_ID
+    )
     return {
         "shop_name": shop_name,
         "upi_id": upi_id,
         "upi_is_placeholder": upi_id.lower() == DEFAULT_UPI_ID,
+        "demo_data": stored.get(DEMO_FLAG_KEY) == "1",
     }
 
 

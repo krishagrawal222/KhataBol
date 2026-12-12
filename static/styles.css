@@ -476,8 +476,14 @@ body {
 
 .tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Room for the fixed bar, but only on screens that show it. */
-.app.has-tabbar { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+/* Room for the fixed bar, but only on screens that show it.
+
+   The bar's real height depends on font metrics, the phone's safe-area inset
+   and the browser's own chrome, so a hard-coded number is a guess — and a guess
+   that was too small left the last card of the dues list sitting behind the bar.
+   app.js measures the bar and publishes its height as --tabbar-h, so the
+   clearance below is always exact. 68px is only the pre-JavaScript fallback. */
+.app.has-tabbar { padding-bottom: calc(var(--tabbar-h, 68px) + 32px); }
 
 /* --- total outstanding ---------------------------------------------------- */
 .total {
@@ -632,6 +638,18 @@ body {
   text-transform: uppercase;
 }
 
+/* The demo-data and placeholder badges sit together at the end of the summary. */
+.badges {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.badge--demo {
+  background: var(--ink);
+  color: #fff;
+}
+
 .settings-box__body {
   display: flex;
   flex-direction: column;
@@ -646,6 +664,35 @@ body {
 }
 
 .hint--warn { color: #92400e; font-weight: 650; }
+
+/* --- demo data note ------------------------------------------------------- */
+.demo-note {
+  padding: 12px 14px;
+  border: 1px solid var(--warn-line);
+  border-radius: 14px;
+  background: var(--warn-bg);
+  color: #92400e;
+  font-size: 0.85rem;
+}
+
+.demo-note strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.demo-note p { margin: 0 0 6px; }
+.demo-note p:last-child { margin-bottom: 0; }
+
+.demo-note code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(180, 83, 9, 0.12);
+  font-size: 0.85em;
+}
 
 /* --- ledger --------------------------------------------------------------- */
 .ledger {

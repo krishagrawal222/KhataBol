@@ -148,6 +148,9 @@ class SettingsOut(BaseModel):
     shop_name: str = ""
     upi_id: str = ""
     upi_is_placeholder: bool = False
+    # True while the eight demo customers are in the database (app/seed.py),
+    # so the Settings screen can label them instead of hiding the fact.
+    demo_data: bool = False
 
 
 # A VPA is "name@bank": something before the @, a letter-led handle after it.

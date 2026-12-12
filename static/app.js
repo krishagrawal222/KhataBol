@@ -68,6 +68,8 @@ const el = {
   upiId: document.getElementById("upi-input"),
   upiHint: document.getElementById("upi-hint"),
   settingsBadge: document.getElementById("settings-badge"),
+  demoNames: document.getElementById("settings-demo-note"),
+  demoBadge: document.getElementById("settings-demo-badge"),
   settingsSave: document.getElementById("settings-save"),
   settingsStatus: document.getElementById("settings-status"),
 
@@ -150,6 +152,7 @@ function showScreen(name) {
   const onTab = name === "capture" || name === "dues";
   el.tabbar.hidden = !onTab;
   el.app.classList.toggle("has-tabbar", onTab);
+  syncTabbarSpace(); // the bar just became visible or hidden — re-measure it
 
   for (const button of el.tabButtons) {
     const active = button.dataset.screen === name;
@@ -159,6 +162,19 @@ function showScreen(name) {
   }
 
   window.scrollTo(0, 0);
+}
+
+/* Keep the page content clear of the fixed bottom bar.
+
+   The bar's height is not a fixed number: it changes with font metrics, the
+   phone's safe-area inset and text-size settings. Publishing the measured
+   height as --tabbar-h lets styles.css reserve exactly that much space, so the
+   last card of the dues list can never end up behind the bar. */
+function syncTabbarSpace() {
+  const height = Math.ceil(el.tabbar.getBoundingClientRect().height);
+  if (height > 0) {
+    document.documentElement.style.setProperty("--tabbar-h", `${height}px`);
+  }
 }
 
 function todayISO() {
@@ -846,6 +862,8 @@ function renderSettings(settings) {
   el.shopName.value = settings.shop_name || "";
   el.upiId.value = settings.upi_id || "";
   el.settingsBadge.hidden = !settings.upi_is_placeholder;
+  el.demoNames.hidden = !settings.demo_data;
+  el.demoBadge.hidden = !settings.demo_data;
 
   if (settings.upi_is_placeholder) {
     el.upiHint.className = "hint hint--warn";
@@ -963,6 +981,11 @@ document.addEventListener("keydown", (event) => {
 });
 
 el.settingsSave.addEventListener("click", saveSettings);
+
+// The bottom bar changes height when the phone is rotated or the browser's
+// toolbar slides away; re-measure so the reserved space stays correct.
+window.addEventListener("resize", syncTabbarSpace);
+window.addEventListener("orientationchange", syncTabbarSpace);
 
 // Start on the capture screen with the shop settings already loaded, so the
 // placeholder warning is visible before anyone sends a reminder.

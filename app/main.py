@@ -16,7 +16,8 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, llm
+from .schemas import ParseRequest, ParsedEntry
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -55,6 +56,18 @@ def health() -> dict:
         "database": str(db.resolve_db_path()),
         **counts,
     }
+
+
+@app.post("/api/parse", response_model=ParsedEntry, tags=["parse"])
+def parse_sentence(payload: ParseRequest) -> ParsedEntry:
+    """Turn one spoken or typed sentence into structured fields.
+
+    This endpoint NEVER writes to the database. It returns what it thinks the
+    sentence means so the confirm screen can show it for approval; saving is a
+    separate call to /api/entries. It also never raises: a Gemini failure, a
+    timeout or a bad API key all degrade to the regex parser.
+    """
+    return llm.parse_text(payload.text, payload.language)
 
 
 @app.get("/", include_in_schema=False)

@@ -19,8 +19,30 @@ py -m venv .venv
 copy .env.example .env
 .venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
-
 Then open <http://127.0.0.1:8000> (frontend) or <http://127.0.0.1:8000/docs> (API docs).
+
+### The Gemini API key
+
+`app/llm.py` calls Gemini through the official `google-genai` SDK, so you need a
+free key:
+
+1. Open <https://aistudio.google.com/apikey> and sign in with a Google account.
+2. Click **Create API key** and copy it.
+3. Put it in your local `.env` (never in `.env.example`, never in code):
+
+   ```cmd
+   copy .env.example .env
+   notepad .env
+   ```
+
+   Set `GEMINI_API_KEY=your-key-here` and save.
+
+`.env` is gitignored, so the key never reaches GitHub. If the key is missing,
+wrong, or Google is slow, the app does **not** break — `app/llm.py` falls back to
+a regex parser that still extracts the name, amount and credit-vs-payment.
+
+Default model is `gemini-3.5-flash-lite` (fastest and cheapest on the free
+tier). Override it with `GEMINI_MODEL` in `.env`.
 
 ### Notes for Windows
 
@@ -41,9 +63,13 @@ app/
   main.py      FastAPI app, routes, static mount
   db.py        SQLite schema, connections, queries
   schemas.py   Pydantic models (the JSON contract)
+  llm.py       Gemini parser + deterministic regex fallback + sign guard
+tests/
+  test_parser.py  20 sentences across Hinglish, Hindi and Gujarati
 data/          khatabol.db lives here (gitignored)
 static/        index.html, styles.css, app.js (step 9)
 ```
+
 
 ## Data model
 
@@ -64,8 +90,9 @@ Balance = `SUM(credits) − SUM(payments)`.
 ## Status
 
 - [x] Steps 1–3: scaffold, venv, SQLite schema, Pydantic models
-- [ ] Step 4: LLM parser + regex fallback
-- [ ] Steps 5–8: parse / entries / customers endpoints
+- [x] Step 4: Gemini parser (`app/llm.py`) + regex fallback + sign guard
+- [x] Step 5: `POST /api/parse`
+- [ ] Steps 6–8: entries / customers endpoints
 - [ ] Steps 9–11: frontend (capture, confirm, dues dashboard)
 - [ ] Step 12: reminder generator + UPI link
 - [ ] Step 13: seed data and demo rehearsal

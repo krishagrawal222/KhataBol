@@ -1,0 +1,7 @@
+# KhataBol — backend dependencies
+# Install with:  py -m pip install -r requirements.txt
+
+fastapi>=0.115,<1.0
+uvicorn>=0.30,<1.0
+pydantic>=2.7,<3.0
+python-dotenv>=1.0,<2.0

@@ -26,6 +26,12 @@ GAVE_CREDIT = "gave_credit"  # "Ramesh ne 340 udhaar liya" -> balance goes UP
 GOT_PAYMENT = "got_payment"  # "Ramesh ne 500 diya"       -> balance goes DOWN
 ENTRY_TYPES = (GAVE_CREDIT, GOT_PAYMENT)
 
+# Shop settings. The UPI ID default is deliberately an obvious placeholder, so a
+# demo can never send a customer's money to a stranger's account.
+DEFAULT_SHOP_NAME = "Meri Dukaan"
+DEFAULT_UPI_ID = "demo@upi"
+DEFAULT_SETTINGS = {"shop_name": DEFAULT_SHOP_NAME, "upi_id": DEFAULT_UPI_ID}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS customers (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -48,6 +54,13 @@ CREATE TABLE IF NOT EXISTS entries (
 
 CREATE INDEX IF NOT EXISTS idx_entries_customer ON entries(customer_id);
 CREATE INDEX IF NOT EXISTS idx_entries_date     ON entries(entry_date);
+
+-- Shop name and UPI ID. A key/value table rather than one row with columns:
+-- adding a third setting later needs no migration at all.
+CREATE TABLE IF NOT EXISTS settings (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL DEFAULT ''
+);
 """
 
 
@@ -79,6 +92,12 @@ def init_db(db_path: str | Path | None = None) -> Path:
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA)
+        # Seed the defaults once. INSERT OR IGNORE leaves a saved value alone,
+        # so re-running init_db never overwrites the shopkeeper's own settings.
+        conn.executemany(
+            "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+            list(DEFAULT_SETTINGS.items()),
+        )
         conn.commit()
     finally:
         conn.close()
@@ -443,6 +462,52 @@ def get_ledger(conn: sqlite3.Connection, customer_id: int) -> list[dict]:
 
     ledger.reverse()
     return ledger
+
+
+def get_settings(conn: sqlite3.Connection) -> dict:
+    """Shop name and UPI ID, falling back to the placeholder defaults.
+
+    ``upi_is_placeholder`` lets the UI warn the shopkeeper before they send a
+    reminder asking a real customer to pay a fake address.
+    """
+    stored = {
+        row["key"]: row["value"]
+        for row in conn.execute("SELECT key, value FROM settings").fetchall()
+    }
+    shop_name = (stored.get("shop_name") or "").strip() or DEFAULT_SHOP_NAME
+    upi_id = (stored.get("upi_id") or "").strip() or DEFAULT_UPI_ID
+    return {
+        "shop_name": shop_name,
+        "upi_id": upi_id,
+        "upi_is_placeholder": upi_id.lower() == DEFAULT_UPI_ID,
+    }
+
+
+def save_settings(
+    conn: sqlite3.Connection,
+    *,
+    shop_name: str | None = None,
+    upi_id: str | None = None,
+) -> dict:
+    """Upsert whichever settings were supplied, then return them all.
+
+    An empty value resets that setting to its default rather than storing "".
+    """
+    updates: dict[str, str] = {}
+    if shop_name is not None:
+        updates["shop_name"] = " ".join(shop_name.split()) or DEFAULT_SHOP_NAME
+    if upi_id is not None:
+        updates["upi_id"] = upi_id.strip() or DEFAULT_UPI_ID
+
+    for key, value in updates.items():
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+    if updates:
+        conn.commit()
+    return get_settings(conn)
 
 
 def get_customer_detail(conn: sqlite3.Connection, customer_id: int) -> dict | None:

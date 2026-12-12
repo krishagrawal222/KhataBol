@@ -8,6 +8,7 @@ clarification instead of a wrong balance.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from enum import Enum
 
@@ -139,10 +140,60 @@ class CustomerDetail(CustomerSummary):
 
 
 # ---------------------------------------------------------------------------
+# /api/settings
+# ---------------------------------------------------------------------------
+class SettingsOut(BaseModel):
+    """The shop's identity. ``upi_is_placeholder`` is True until it is changed."""
+
+    shop_name: str = ""
+    upi_id: str = ""
+    upi_is_placeholder: bool = False
+
+
+# A VPA is "name@bank": something before the @, a letter-led handle after it.
+UPI_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.\-_]{1,255}@[A-Za-z][A-Za-z0-9.\-_]{1,63}$")
+
+
+class SettingsUpdate(BaseModel):
+    """Partial update — send only the fields that changed."""
+
+    shop_name: str | None = Field(default=None, max_length=60)
+    upi_id: str | None = Field(default=None, max_length=100)
+
+    @field_validator("shop_name")
+    @classmethod
+    def _tidy_shop(cls, value: str | None) -> str | None:
+        return None if value is None else " ".join(value.split())
+
+    @field_validator("upi_id")
+    @classmethod
+    def _check_upi(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:  # blank resets to the placeholder default
+            return cleaned
+        if not UPI_ID_PATTERN.match(cleaned):
+            raise ValueError(
+                "UPI ID 'naam@bank' jaisa hona chahiye, jaise ramesh@okhdfcbank"
+            )
+        return cleaned
+
+
+# ---------------------------------------------------------------------------
 # /api/customers/{id}/reminder
 # ---------------------------------------------------------------------------
 class ReminderOut(BaseModel):
+    """A ready-to-send message plus the payment links that go with it."""
+
     customer_id: int
+    customer_name: str
+    amount: float
+    days_old: int = 0
+    language: str = "hinglish"
+    shop_name: str = ""
+    upi_id: str = ""
+    upi_is_placeholder: bool = False
     message: str
-    upi_link: str
+    upi_link: str = ""
     whatsapp_link: str | None = None

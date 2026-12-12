@@ -139,7 +139,144 @@
     </div>
   </section>
 
+  <!-- ====================================================================
+       SCREEN 3 — DUES
+       One card per customer, oldest debt first. The total is the sum of the
+       cards below it, so the two can never disagree.
+       ==================================================================== -->
+  <section class="screen" id="screen-dues" hidden aria-labelledby="dues-title">
+    <header class="brand brand--row">
+      <h2 class="brand__name brand__name--sm" id="dues-title">Kiska baaki</h2>
+      <button type="button" class="link" id="dues-refresh">↻ Refresh</button>
+    </header>
+
+    <div class="total">
+      <span class="total__label">Kul baaki</span>
+      <strong class="total__value" id="total-outstanding">₹0</strong>
+      <span class="total__meta" id="total-meta">koi baaki nahi</span>
+    </div>
+
+    <div class="cards" id="dues-list"></div>
+
+    <p class="empty" id="dues-empty" hidden>
+      Abhi koi udhaar baaki nahi hai.<br>
+      <span>Naya entry likhne ke liye <strong>Naya</strong> tab kholo.</span>
+    </p>
+
+    <p class="status" id="dues-status" role="status" aria-live="polite"></p>
+
+    <!-- Settings box: a literal box on this screen, so the bottom bar can stay
+         a clean two-way switch between Entry and Dues. -->
+    <details class="settings-box" id="settings-box">
+      <summary class="settings-box__summary">
+        <span>Settings — dukaan ka naam, UPI ID</span>
+        <span class="badge" id="settings-badge" hidden>placeholder</span>
+      </summary>
+
+      <div class="settings-box__body">
+        <div class="field">
+          <label class="field__label" for="shop-name-input">Dukaan ka naam</label>
+          <input id="shop-name-input" class="input" type="text" maxlength="60"
+                 autocomplete="organization" placeholder="Meri Dukaan">
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="upi-input">UPI ID</label>
+          <input id="upi-input" class="input" type="text" maxlength="100"
+                 autocomplete="off" autocapitalize="none" spellcheck="false"
+                 placeholder="naam@okhdfcbank">
+          <p class="hint" id="upi-hint"></p>
+        </div>
+
+        <button type="button" class="btn btn--primary" id="settings-save">
+          <span class="btn__label">Settings save karo</span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+        <p class="status" id="settings-status" role="status" aria-live="polite"></p>
+      </div>
+    </details>
+  </section>
+
+  <!-- ====================================================================
+       SCREEN 4 — ONE CUSTOMER'S LEDGER
+       ==================================================================== -->
+  <section class="screen" id="screen-ledger" hidden aria-labelledby="ledger-name">
+    <header class="brand brand--row">
+      <button type="button" class="link" id="ledger-back">← Hisaab</button>
+      <h2 class="brand__name brand__name--sm" id="ledger-name">…</h2>
+    </header>
+
+    <div class="total">
+      <span class="total__label" id="ledger-label">Baaki</span>
+      <strong class="total__value" id="ledger-balance">₹0</strong>
+      <span class="total__meta" id="ledger-meta"></span>
+    </div>
+
+    <ul class="ledger" id="ledger-list"></ul>
+    <p class="status" id="ledger-status" role="status" aria-live="polite"></p>
+
+    <button type="button" class="btn btn--primary" id="ledger-remind">
+      Reminder bhejo
+    </button>
+  </section>
+
 </main>
+
+<!-- ======================================================================
+     BOTTOM NAVIGATION — exactly two destinations: write an entry, read dues
+     ====================================================================== -->
+<nav class="tabbar" id="tabbar" aria-label="Mukhya screens">
+  <button type="button" class="tab is-active" data-screen="capture" aria-current="page">
+    <span class="tab__icon" aria-hidden="true">✎</span>
+    <span class="tab__label">Naya</span>
+  </button>
+  <button type="button" class="tab" data-screen="dues">
+    <span class="tab__icon" aria-hidden="true">₹</span>
+    <span class="tab__label">Hisaab</span>
+  </button>
+</nav>
+
+<!-- ======================================================================
+     REMINDER SHEET — message, copy, WhatsApp, UPI
+     ====================================================================== -->
+<div class="sheet" id="reminder-sheet" hidden>
+  <div class="sheet__backdrop" id="sheet-backdrop"></div>
+  <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="reminder-title">
+    <header class="sheet__head">
+      <h3 class="sheet__title" id="reminder-title">Reminder</h3>
+      <button type="button" class="sheet__close" id="reminder-close"
+              aria-label="Band karo">✕</button>
+    </header>
+
+    <div class="field">
+      <span class="field__label" id="remlang-label">Bhasha</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="remlang-label">
+        <button type="button" class="segmented__btn is-active" role="radio"
+                aria-checked="true" data-remlang="hinglish">Hinglish</button>
+        <button type="button" class="segmented__btn" role="radio"
+                aria-checked="false" data-remlang="hi">हिंदी</button>
+        <button type="button" class="segmented__btn" role="radio"
+                aria-checked="false" data-remlang="gu">ગુજરાતી</button>
+      </div>
+    </div>
+
+    <textarea id="reminder-text" class="reminder-text" rows="6" readonly
+              aria-label="Reminder message"></textarea>
+
+    <div class="sheet__actions">
+      <button type="button" class="btn btn--ghost" id="copy-btn">Copy karo</button>
+      <a class="btn btn--wa" id="whatsapp-btn" href="#" target="_blank" rel="noopener">
+        WhatsApp bhejo
+      </a>
+    </div>
+
+    <a class="btn btn--ghost btn--upi" id="upi-btn" href="#" hidden>UPI se maango</a>
+    <p class="hint hint--warn" id="upi-placeholder-warn" hidden>
+      UPI ID abhi placeholder hai — Settings mein apna daalo.
+    </p>
+    <p class="status" id="reminder-status" role="status" aria-live="polite"></p>
+  </div>
+</div>
 
 <noscript>
   <p style="padding:16px;font-family:system-ui,sans-serif">

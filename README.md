@@ -64,9 +64,11 @@ app/
   db.py        SQLite schema, connections, queries
   schemas.py   Pydantic models (the JSON contract)
   llm.py       Gemini parser + deterministic regex fallback + sign guard
+  reminders.py Reminder templates (Hinglish/Hindi/Gujarati) + UPI & wa.me links
 tests/
-  test_parser.py  20 sentences across Hinglish, Hindi and Gujarati
-  test_api.py     balance, name matching, FIFO ageing, validation
+  test_parser.py     20 sentences across Hinglish, Hindi and Gujarati
+  test_api.py        balance, name matching, FIFO ageing, validation
+  test_reminders.py  dashboard, reminder templates, UPI encoding, settings
 data/          khatabol.db lives here (gitignored)
 static/        index.html, styles.css, app.js — no build step
 ```
@@ -74,10 +76,12 @@ static/        index.html, styles.css, app.js — no build step
 
 ## Data model
 
-Two tables. No stored balance — it is always computed from `entries`.
+Two tables, plus a settings table. No stored balance — it is always computed from `entries`.
 
 - `customers(id, name, name_key, phone, created_at)`
 - `entries(id, customer_id, type, amount, items_json, raw_text, entry_date, created_at)`
+- `settings(key, value)` — `shop_name` and `upi_id`, with `demo@upi` as the
+  clearly-marked placeholder default
 
 `type` is always from the **shopkeeper's** point of view:
 
@@ -95,6 +99,6 @@ Balance = `SUM(credits) − SUM(payments)`.
 - [x] Step 5: `POST /api/parse`
 - [x] Steps 6–8: entries / customers endpoints
 - [x] Steps 9–10: capture + confirm screens, voice input
-- [ ] Step 11: dues dashboard
-- [ ] Step 12: reminder generator + UPI link
+- [x] Step 11: dues dashboard, per-customer ledger, bottom navigation
+- [x] Step 12: reminder templates (3 languages), UPI link, WhatsApp share, settings
 - [ ] Step 13: seed data and demo rehearsal

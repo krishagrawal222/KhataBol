@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import db, llm
+from . import db, llm, reminders
 from .schemas import (
     CustomerDetail,
     CustomerSummary,
@@ -25,6 +25,9 @@ from .schemas import (
     EntryCreated,
     ParseRequest,
     ParsedEntry,
+    ReminderOut,
+    SettingsOut,
+    SettingsUpdate,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -143,6 +146,85 @@ def customer_detail(customer_id: int) -> dict:
     if detail is None:
         raise HTTPException(status_code=404, detail="Customer not found")
     return detail
+
+
+@app.get(
+    "/api/customers/{customer_id}/reminder",
+    response_model=ReminderOut,
+    tags=["reminders"],
+)
+def customer_reminder(customer_id: int, language: str = "hinglish") -> ReminderOut:
+    """A ready-to-send reminder plus a UPI payment link.
+
+    Templates only — no LLM call — so it is instant, free and cannot round the
+    amount wrongly. The message names the UPI ID in plain text because a
+    ``upi://`` URL is dead text inside WhatsApp; ``upi_link`` is the tappable
+    deep link for the shopkeeper.
+    """
+    conn = db.get_connection()
+    try:
+        detail = db.get_customer_detail(conn, customer_id)
+        settings = db.get_settings(conn)
+    finally:
+        conn.close()
+
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    if detail["balance"] <= db.EPSILON:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{detail['name']} ka hisaab barabar hai — reminder ki zaroorat nahi",
+        )
+
+    lang = reminders.normalise_language(language)
+    message = reminders.build_message(
+        customer_name=detail["name"],
+        amount=detail["balance"],
+        days_old=detail["days_old"],
+        shop_name=settings["shop_name"],
+        upi_id=settings["upi_id"],
+        language=lang,
+    )
+
+    return ReminderOut(
+        customer_id=detail["id"],
+        customer_name=detail["name"],
+        amount=detail["balance"],
+        days_old=detail["days_old"],
+        language=lang,
+        shop_name=settings["shop_name"],
+        upi_id=settings["upi_id"],
+        upi_is_placeholder=settings["upi_is_placeholder"],
+        message=message,
+        upi_link=reminders.build_upi_link(
+            upi_id=settings["upi_id"],
+            shop_name=settings["shop_name"],
+            amount=detail["balance"],
+        ),
+        whatsapp_link=reminders.build_whatsapp_link(message, detail["phone"]),
+    )
+
+
+@app.get("/api/settings", response_model=SettingsOut, tags=["settings"])
+def read_settings() -> dict:
+    """Shop name and UPI ID, still on the placeholder until they are changed."""
+    conn = db.get_connection()
+    try:
+        return db.get_settings(conn)
+    finally:
+        conn.close()
+
+
+@app.put("/api/settings", response_model=SettingsOut, tags=["settings"])
+def write_settings(payload: SettingsUpdate) -> dict:
+    """Save the shop name and/or UPI ID. A blank value resets to the default."""
+    conn = db.get_connection()
+    try:
+        return db.save_settings(
+            conn, shop_name=payload.shop_name, upi_id=payload.upi_id
+        )
+    finally:
+        conn.close()
 
 
 @app.get("/", include_in_schema=False)

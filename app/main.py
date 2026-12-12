@@ -81,6 +81,17 @@ def health() -> dict:
     }
 
 
+@app.get("/health", include_in_schema=False)
+def health_plain() -> dict:
+    """The same check as /api/health, at the path Render's health checker uses.
+
+    Render sends an HTTP GET here every few seconds and restarts the service if
+    it stops returning 2xx. It queries the database on purpose: a process that
+    is up but cannot open SQLite is not healthy, and Render should restart it.
+    """
+    return health()
+
+
 @app.post("/api/parse", response_model=ParsedEntry, tags=["parse"])
 def parse_sentence(payload: ParseRequest) -> ParsedEntry:
     """Turn one spoken or typed sentence into structured fields.
@@ -257,3 +268,16 @@ def index():
 # Guarded because static/ does not exist until step 9.
 if STATIC_DIR.is_dir():
     app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+
+
+if __name__ == "__main__":
+    # `py -m app.main` — reads PORT from the environment, so the same entry point
+    # works locally (PORT unset -> 8000) and on a host like Render that assigns
+    # its own port. The documented production start command is still
+    #   uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # this is just a Python-only equivalent for when you would rather not type it.
+    import os
+
+    import uvicorn
+
+    uvicorn.run("app.main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

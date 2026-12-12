@@ -189,7 +189,72 @@ Also available:
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Fastest + cheapest model on the free tier |
 | `GEMINI_TIMEOUT_SECONDS` | `8` | Wall-clock budget for one parse before the fallback answers |
 | `DATABASE_PATH` | `data/khatabol.db` | Where the SQLite file lives |
+| `PORT` | `8000` | Port the server binds to. Render sets this itself; `py -m app.main` reads it, and the start command passes `$PORT` |
 | `KHATABOL_SEED` | `1` | Set to `0` to stop the demo data loading into an empty database |
+
+## Deploy on Render (free)
+
+This repo is already set up for Render: `.python-version` pins Python **3.12**,
+`render.yaml` describes the service, every dependency in `requirements.txt` has a
+binary wheel for 3.12 on Linux (so the build never needs a compiler), and the app
+reads `PORT` from the environment. **No `.env` file is needed in production** —
+Render injects the variables instead, and the app falls back to the regex parser
+if the key is missing.
+
+| Setting | Value |
+|---|---|
+| Runtime | Python 3 |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Health Check Path | `/health` |
+| Instance Type | **Free** |
+
+### Create the service from the GitHub repo
+
+1. Make sure the repo is pushed to GitHub (it is).
+2. Sign in at <https://dashboard.render.com> using **GitHub**.
+3. Click **New +** (top right) → **Web Service**.
+4. Choose **Build and deploy from a Git repository** → **Next**.
+5. Connect GitHub if asked, then select **KhataBol** → **Connect**.
+6. Fill in the form:
+   - **Name** — `khatabol` (this becomes `https://khatabol.onrender.com`)
+   - **Language** — `Python 3`
+   - **Branch** — `main`
+   - **Region** — `Singapore` (closest to India)
+   - **Root Directory** — leave empty
+   - **Build Command** — `pip install -r requirements.txt`
+   - **Start Command** — `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+   - **Instance Type** — **Free**
+7. Open **Advanced** (or the **Environment Variables** section) and add:
+
+   | Key | Value |
+   |---|---|
+   | `GEMINI_API_KEY` | your key from <https://aistudio.google.com/apikey> — click the **secret** toggle |
+   | `SHOP_NAME` | your shop's name, e.g. `Sharma Kirana Store` |
+   | `SHOP_UPI_ID` | your real UPI ID, e.g. `sharma@okhdfcbank` |
+
+8. Click **Deploy Web Service**. The first build takes a few minutes.
+
+Environment variables can also be changed later: open the service → **Environment**
+→ **Add Environment Variable** → **Save Changes** (saving redeploys the service).
+Nothing secret ever goes in the repo — `GEMINI_API_KEY` is set only in Render.
+
+### Or deploy from the Blueprint
+
+**New +** → **Blueprint** → pick the repo → **Apply**. Render reads `render.yaml`
+and creates the same service, prompting for `GEMINI_API_KEY` because the file
+marks it `sync: false`.
+
+### What "free" means for this app
+
+- **It sleeps** after 15 minutes without traffic. The next visit takes about a
+  minute to wake up — warn the judges before they open the link.
+- **The filesystem is wiped** on every deploy, restart and wake-up, so
+  `data/khatabol.db` does not survive. The demo data reloads itself on each cold
+  start, which is exactly why `app/seed.py` exists. A real shop's books would
+  need a paid persistent disk or Postgres.
+- **The health check queries SQLite**, not just the process, so Render restarts
+  the service if the database ever stops opening.
 
 ## Demo data
 
@@ -243,6 +308,8 @@ static/
   app.js        screen switching, fetch calls, Web Speech API
   manifest.webmanifest, icon.svg, icons/    PWA install assets
 data/           khatabol.db lives here (gitignored)
+.python-version Python 3.12 for Render (also honoured by pyenv / uv)
+render.yaml     Render Blueprint: free web service, /health check, env vars
 ```
 
 ## Notes and limits

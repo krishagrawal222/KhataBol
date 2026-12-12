@@ -105,11 +105,24 @@ class EntryOut(BaseModel):
     raw_text: str = ""
     entry_date: date
     created_at: str
+    # Filled in for the ledger (GET /api/customers/{id}); null elsewhere.
+    balance_after: float | None = None
+
+
+class EntryCreated(BaseModel):
+    """What /api/entries returns: the saved row plus the customer's new balance."""
+
+    entry: EntryOut
+    customer_id: int
+    customer_name: str
+    customer_created: bool = False
+    balance: float
 
 
 # ---------------------------------------------------------------------------
 # /api/customers
 # ---------------------------------------------------------------------------
+
 class CustomerSummary(BaseModel):
     id: int
     name: str

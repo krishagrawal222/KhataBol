@@ -8,16 +8,24 @@ CORS setup and deployment is a single command:
 
 from __future__ import annotations
 
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db, llm
-from .schemas import ParseRequest, ParsedEntry
+from .schemas import (
+    CustomerDetail,
+    CustomerSummary,
+    EntryCreate,
+    EntryCreated,
+    ParseRequest,
+    ParsedEntry,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -68,6 +76,73 @@ def parse_sentence(payload: ParseRequest) -> ParsedEntry:
     timeout or a bad API key all degrade to the regex parser.
     """
     return llm.parse_text(payload.text, payload.language)
+
+
+@app.post("/api/entries", response_model=EntryCreated, status_code=201, tags=["entries"])
+def create_entry(payload: EntryCreate) -> EntryCreated:
+    """Save one confirmed entry, creating the customer if they are new.
+
+    The only endpoint that writes. The confirm screen posts here after the
+    shopkeeper has approved (and possibly corrected) the parsed values, so the
+    customer is upserted by name_key and two spellings stay one account.
+    """
+    conn = db.get_connection()
+    try:
+        saved = db.save_entry(
+            conn,
+            customer_name=payload.customer_name,
+            entry_type=payload.type.value,
+            amount=payload.amount,
+            phone=payload.phone,
+            items_json=json.dumps(
+                [item.model_dump() for item in payload.items], ensure_ascii=False
+            ),
+            raw_text=payload.raw_text,
+            entry_date=payload.entry_date,
+        )
+        entry_row = conn.execute(
+            "SELECT * FROM entries WHERE id = ?", (saved["entry_id"],)
+        ).fetchone()
+        customer_row = db.get_customer(conn, saved["customer_id"])
+        balance = db.sum_balance(conn, saved["customer_id"])
+    finally:
+        conn.close()
+
+    return EntryCreated(
+        entry=db.row_to_entry(entry_row),
+        customer_id=saved["customer_id"],
+        customer_name=customer_row["name"],
+        customer_created=saved["customer_created"],
+        balance=balance,
+    )
+
+
+@app.get("/api/customers", response_model=list[CustomerSummary], tags=["dues"])
+def list_customers() -> list[dict]:
+    """Everyone who still owes money, oldest debt first.
+
+    ``balance`` is always SUM(gave_credit) - SUM(got_payment); ``days_old`` is
+    measured from the oldest credit that is still unpaid (FIFO).
+    """
+    conn = db.get_connection()
+    try:
+        return db.get_customers_with_balances(conn)
+    finally:
+        conn.close()
+
+
+@app.get("/api/customers/{customer_id}", response_model=CustomerDetail, tags=["dues"])
+def customer_detail(customer_id: int) -> dict:
+    """One customer's summary plus their full ledger, newest entry first."""
+    conn = db.get_connection()
+    try:
+        detail = db.get_customer_detail(conn, customer_id)
+    finally:
+        conn.close()
+
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    return detail
 
 
 @app.get("/", include_in_schema=False)

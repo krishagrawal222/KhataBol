@@ -12,6 +12,7 @@ column to INTEGER paise and convert at the API boundary.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from datetime import date
@@ -117,6 +118,29 @@ def _parse_date(value: str | None) -> date | None:
         return None
 
 
+def _load_items(raw: str | None) -> list[dict]:
+    """items_json back into a list; a corrupt value degrades to [] ."""
+    try:
+        value = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    return value if isinstance(value, list) else []
+
+
+def row_to_entry(row: sqlite3.Row) -> dict:
+    """Turn an ``entries`` row into the JSON shape of ``EntryOut``."""
+    return {
+        "id": row["id"],
+        "customer_id": row["customer_id"],
+        "type": row["type"],
+        "amount": round(float(row["amount"]), 2),
+        "items": _load_items(row["items_json"]),
+        "raw_text": row["raw_text"] or "",
+        "entry_date": _parse_date(row["entry_date"]) or date.today(),
+        "created_at": row["created_at"] or "",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Customers
 # ---------------------------------------------------------------------------
@@ -173,6 +197,69 @@ def insert_entry(
     return int(cur.lastrowid)
 
 
+def save_entry(
+    conn: sqlite3.Connection,
+    *,
+    customer_name: str,
+    entry_type: str,
+    amount: float,
+    phone: str | None = None,
+    items_json: str = "[]",
+    raw_text: str = "",
+    entry_date: date | str | None = None,
+) -> dict:
+    """Upsert the customer by name_key, then insert the entry — one transaction.
+
+    Lookup and insert share a single commit, so a failure can never leave a
+    customer row behind with no entry attached to it. ``name_key`` is what makes
+    "ramesh", "Ramesh " and "RAMESH" one shopkeeper's customer instead of three.
+    """
+    if entry_type not in ENTRY_TYPES:
+        raise ValueError(f"entry_type must be one of {ENTRY_TYPES}, got {entry_type!r}")
+    if amount is None or float(amount) <= 0:
+        raise ValueError("amount must be greater than zero")
+
+    key = name_key(customer_name)
+    clean_name = " ".join(customer_name.split())
+    created = False
+
+    row = conn.execute("SELECT * FROM customers WHERE name_key = ?", (key,)).fetchone()
+    if row is None:
+        cur = conn.execute(
+            "INSERT INTO customers (name, name_key, phone) VALUES (?, ?, ?)",
+            (clean_name, key, phone),
+        )
+        customer_id = int(cur.lastrowid)
+        created = True
+    else:
+        customer_id = int(row["id"])
+        if phone and phone != row["phone"]:
+            conn.execute(
+                "UPDATE customers SET phone = ? WHERE id = ?", (phone, customer_id)
+            )
+
+    cur = conn.execute(
+        """INSERT INTO entries (customer_id, type, amount, items_json, raw_text, entry_date)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            customer_id,
+            entry_type,
+            round(float(amount), 2),
+            items_json,
+            raw_text,
+            _as_iso(entry_date),
+        ),
+    )
+    entry_id = int(cur.lastrowid)
+    conn.commit()
+
+    return {
+        "entry_id": entry_id,
+        "customer_id": customer_id,
+        "customer_created": created,
+    }
+
+
 def get_entries_for_customer(
     conn: sqlite3.Connection, customer_id: int
 ) -> list[sqlite3.Row]:
@@ -186,12 +273,16 @@ def get_entries_for_customer(
 
 
 # ---------------------------------------------------------------------------
-# Dashboard
+# Balances
 # ---------------------------------------------------------------------------
-# Credit adds to what the customer owes, a payment subtracts from it.
+# The one definition of a balance: credit adds to what the customer owes, a
+# payment subtracts from it. Nothing else in the codebase may compute this.
 BALANCE_EXPR = (
     "SUM(CASE WHEN e.type = 'gave_credit' THEN e.amount ELSE -e.amount END)"
 )
+
+# Money is stored as REAL, so compare with a tolerance, never against exact 0.
+EPSILON = 0.005
 
 CUSTOMER_BALANCE_SQL = f"""
 SELECT c.id,
@@ -210,19 +301,95 @@ ORDER BY oldest_credit_date ASC, balance DESC
 """
 
 
+def sum_balance(conn: sqlite3.Connection, customer_id: int) -> float:
+    """SUM(gave_credit) - SUM(got_payment) for one customer."""
+    row = conn.execute(
+        f"""SELECT COALESCE({BALANCE_EXPR}, 0) AS balance
+            FROM entries e WHERE e.customer_id = ?""",
+        (customer_id,),
+    ).fetchone()
+    return round(float(row["balance"] or 0.0), 2)
+
+
+# ---------------------------------------------------------------------------
+# FIFO allocation — which credit is still unpaid?
+# ---------------------------------------------------------------------------
+def allocate_fifo(entries: list) -> tuple[float, object | None]:
+    """Apply payments to the OLDEST credits first; report what is left.
+
+    ``entries`` must be oldest-first. Returns ``(balance, oldest_unpaid_date)``,
+    the date being that of the earliest credit not yet fully covered — the
+    honest answer to "how old is this udhaar".
+
+    Example: credit 100 on 1 Jan, credit 200 on 1 Feb, payment 100 on 1 Mar.
+    FIFO says the payment cleared January's credit, so the money still owed is
+    200 and it is one month old, not two. A naive MIN(credit_date) would call
+    the whole debt two months old and chase the customer too early.
+    """
+    open_credits: list[list] = []  # [entry_date, amount still unpaid]
+    total_credit = 0.0
+    total_paid = 0.0
+
+    for row in entries:
+        amount = float(row["amount"] or 0.0)
+        if row["type"] == GAVE_CREDIT:
+            open_credits.append([row["entry_date"], amount])
+            total_credit += amount
+            continue
+
+        total_paid += amount
+        remaining = amount
+        while remaining > EPSILON and open_credits:
+            head = open_credits[0]
+            taken = min(head[1], remaining)
+            head[1] -= taken
+            remaining -= taken
+            if head[1] <= EPSILON:
+                open_credits.pop(0)
+
+    balance = round(total_credit - total_paid, 2)
+    oldest = open_credits[0][0] if open_credits and balance > EPSILON else None
+    return balance, oldest
+
+
+def _entries_by_customer(
+    conn: sqlite3.Connection, customer_ids: list[int]
+) -> dict[int, list[sqlite3.Row]]:
+    """Every entry for the given customers, oldest-first, in a single query."""
+    if not customer_ids:
+        return {}
+    placeholders = ",".join("?" * len(customer_ids))
+    rows = conn.execute(
+        f"""SELECT * FROM entries
+            WHERE customer_id IN ({placeholders})
+            ORDER BY customer_id, entry_date ASC, id ASC""",
+        customer_ids,
+    ).fetchall()
+
+    grouped: dict[int, list[sqlite3.Row]] = {}
+    for row in rows:
+        grouped.setdefault(row["customer_id"], []).append(row)
+    return grouped
+
+
 def get_customers_with_balances(conn: sqlite3.Connection) -> list[dict]:
     """Everyone who still owes money, oldest debt first.
 
-    ``days_old`` is measured from the oldest credit entry — a first-cut answer
-    to "how old is this udhaar". Step 7 replaces it with FIFO allocation over
-    the ledger if there is time.
+    ``balance`` is SUM(gave_credit) - SUM(got_payment). ``oldest_credit_date``
+    and ``days_old`` come from FIFO allocation, so they describe the debt that
+    is actually still outstanding rather than the customer's first ever credit.
     """
     rows = conn.execute(CUSTOMER_BALANCE_SQL).fetchall()
+    if not rows:
+        return []
+
+    grouped = _entries_by_customer(conn, [row["id"] for row in rows])
     today = date.today()
     result: list[dict] = []
 
     for row in rows:
-        oldest = _parse_date(row["oldest_credit_date"])
+        _, oldest_raw = allocate_fifo(grouped.get(row["id"], []))
+        oldest = _parse_date(oldest_raw) or _parse_date(row["oldest_credit_date"])
         last = _parse_date(row["last_entry_date"])
         result.append(
             {
@@ -231,10 +398,73 @@ def get_customers_with_balances(conn: sqlite3.Connection) -> list[dict]:
                 "phone": row["phone"],
                 "balance": round(row["balance"] or 0.0, 2),
                 "oldest_credit_date": oldest,
-                "days_old": (today - oldest).days if oldest else 0,
+                "days_old": max(0, (today - oldest).days) if oldest else 0,
                 "last_entry_date": last,
                 "entry_count": row["entry_count"],
             }
         )
 
+    # Oldest debt first: the shopkeeper's mental queue of who to chase.
+    result.sort(key=lambda c: (-c["days_old"], -c["balance"], c["name"].lower()))
     return result
+
+
+# ---------------------------------------------------------------------------
+# One customer's ledger
+# ---------------------------------------------------------------------------
+def get_customer(conn: sqlite3.Connection, customer_id: int) -> sqlite3.Row | None:
+    """Look a customer up by id."""
+    return conn.execute(
+        "SELECT * FROM customers WHERE id = ?", (customer_id,)
+    ).fetchone()
+
+
+def get_ledger(conn: sqlite3.Connection, customer_id: int) -> list[dict]:
+    """Every entry for one customer, newest first, each with its balance after.
+
+    The running balance is accumulated oldest-first — the only order in which
+    it means anything — and the finished list is reversed for display.
+    """
+    rows = conn.execute(
+        """SELECT * FROM entries
+           WHERE customer_id = ?
+           ORDER BY entry_date ASC, id ASC""",
+        (customer_id,),
+    ).fetchall()
+
+    running = 0.0
+    ledger: list[dict] = []
+    for row in rows:
+        delta = float(row["amount"])
+        running += delta if row["type"] == GAVE_CREDIT else -delta
+        entry = row_to_entry(row)
+        entry["balance_after"] = round(running, 2)
+        ledger.append(entry)
+
+    ledger.reverse()
+    return ledger
+
+
+def get_customer_detail(conn: sqlite3.Connection, customer_id: int) -> dict | None:
+    """Summary plus full ledger for one customer, or None if they do not exist."""
+    row = get_customer(conn, customer_id)
+    if row is None:
+        return None
+
+    ledger = get_ledger(conn, customer_id)  # newest first
+    _, oldest_raw = allocate_fifo(list(reversed(ledger)))
+    oldest = _parse_date(oldest_raw)
+    last = ledger[0]["entry_date"] if ledger else None
+    today = date.today()
+
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "phone": row["phone"],
+        "balance": sum_balance(conn, customer_id),
+        "oldest_credit_date": oldest,
+        "days_old": max(0, (today - oldest).days) if oldest else 0,
+        "last_entry_date": last,
+        "entry_count": len(ledger),
+        "entries": ledger,
+    }

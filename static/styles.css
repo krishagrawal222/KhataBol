@@ -1,0 +1,475 @@
+/* ==========================================================================
+   KhataBol — mobile-first stylesheet
+   No framework, no build step. Base font 16px, tap targets >= 44px.
+   ========================================================================== */
+
+:root {
+  --paper: #faf7f2;
+  --card: #ffffff;
+  --ink: #1c1917;
+  --muted: #6b6257;
+  --line: #e6ded2;
+  --focus: #d97706;
+  --warn: #b91c1c;
+  --warn-bg: #fffbeb;
+  --warn-line: #fcd34d;
+  --credit: #b45309;
+  --credit-bg: #fef3c7;
+  --paid: #15803d;
+  --paid-bg: #dcfce7;
+  --radius: 16px;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans",
+               "Noto Sans Devanagari", "Noto Sans Gujarati", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 460px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 22px 16px calc(20px + env(safe-area-inset-bottom));
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.screen--confirm { flex: 1; }
+
+/* --- brand ---------------------------------------------------------------- */
+.brand { margin-bottom: 2px; }
+
+.brand--row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand__name {
+  margin: 0;
+  font-size: 1.8rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.brand__name--sm { font-size: 1.35rem; }
+
+.brand__tag {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* --- generic field -------------------------------------------------------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* --- language selector ---------------------------------------------------- */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  background: #efe9df;
+  border-radius: 14px;
+}
+
+.segmented__btn {
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.segmented__btn.is-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.14);
+}
+
+/* --- text input ----------------------------------------------------------- */
+.sentence,
+.input {
+  width: 100%;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+}
+
+.sentence {
+  min-height: 100px;
+  padding: 14px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.input {
+  min-height: 52px;
+  padding: 0 14px;
+}
+
+.input--date { font-size: 1rem; }
+
+.sentence::placeholder,
+.input::placeholder,
+.amount__input::placeholder { color: #a89e90; }
+
+.sentence:focus,
+.input:focus,
+.amount:focus-within,
+.chip:focus-visible,
+.btn:focus-visible,
+.type:focus-visible,
+.segmented__btn:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sentence:focus,
+.input:focus {
+  border-color: transparent;
+}
+
+.sentence:disabled { opacity: 0.6; }
+
+/* --- example chips -------------------------------------------------------- */
+.examples {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.examples::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex: 0 0 auto;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip:active { background: #f3eee6; }
+
+/* --- buttons -------------------------------------------------------------- */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 56px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 1.02rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.08s, background 0.15s, opacity 0.15s;
+}
+
+.btn:active:not(:disabled) { transform: scale(0.985); }
+
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn--primary {
+  background: var(--ink);
+  color: #fff;
+}
+
+.btn--lg { min-height: 60px; }
+
+.btn--mic {
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.btn--mic.is-listening {
+  border-color: var(--warn);
+  color: var(--warn);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.icon { flex: 0 0 auto; }
+
+.link {
+  padding: 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- spinner -------------------------------------------------------------- */
+.spinner {
+  display: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+.btn.is-busy .spinner { display: inline-block; }
+
+.btn--mic .spinner {
+  border-color: rgba(28, 25, 23, 0.2);
+  border-top-color: var(--ink);
+}
+
+/* --- status line ---------------------------------------------------------- */
+.status {
+  min-height: 1.3em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.status.is-error { color: var(--warn); font-weight: 600; }
+.status.is-warn { color: #92400e; font-weight: 600; }
+
+/* --- confirm screen ------------------------------------------------------- */
+.quoted {
+  margin: 0;
+  padding: 11px 14px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  padding: 12px 14px;
+  border: 1px solid var(--warn-line);
+  border-radius: 14px;
+  background: var(--warn-bg);
+  color: #92400e;
+  font-size: 0.88rem;
+}
+
+.warn strong { display: block; }
+
+/* The amount: the largest control on the screen. */
+.amount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.amount__rupee {
+  color: var(--muted);
+  font-size: clamp(1.6rem, 8vw, 2.2rem);
+  font-weight: 600;
+}
+
+.amount__input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(2.6rem, 15vw, 3.4rem);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  -moz-appearance: textfield;
+}
+
+.amount__input::-webkit-outer-spin-button,
+.amount__input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+/* Low confidence (< 0.7): make the amount impossible to miss. */
+.amount.is-uncertain {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  box-shadow: 0 0 0 4px rgba(217, 119, 6, 0.16);
+}
+
+.amount.is-uncertain .amount__input,
+.amount.is-uncertain .amount__rupee { color: var(--credit); }
+
+/* --- credit / payment toggle ---------------------------------------------- */
+.types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.type {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-height: 88px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.type__icon { font-size: 1.1rem; line-height: 1.2; }
+.type__title { font-size: 1rem; font-weight: 700; }
+.type__hint { color: var(--muted); font-size: 0.75rem; }
+
+.type--credit.is-active {
+  border-color: var(--credit);
+  background: var(--credit-bg);
+}
+
+.type--credit.is-active .type__title,
+.type--credit.is-active .type__icon { color: var(--credit); }
+
+.type--paid.is-active {
+  border-color: var(--paid);
+  background: var(--paid-bg);
+}
+
+.type--paid.is-active .type__title,
+.type--paid.is-active .type__icon { color: var(--paid); }
+
+/* --- items ---------------------------------------------------------------- */
+.items {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f3eee6;
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+/* --- sticky confirm bar --------------------------------------------------- */
+.confirm-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 0 calc(4px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--paper) 72%, rgba(250, 247, 242, 0));
+}
+
+/* --- toast ---------------------------------------------------------------- */
+.toast {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 50;
+  width: calc(100% - 32px);
+  max-width: 420px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #14532d;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 650;
+  box-shadow: 0 10px 30px rgba(28, 25, 23, 0.24);
+  transform: translate(-50%, -160%);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.toast.is-visible { transform: translate(-50%, 0); }
+.toast.is-error { background: #991b1b; }
+
+/* --- motion --------------------------------------------------------------- */
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.25); }
+  50% { box-shadow: 0 0 0 6px rgba(185, 28, 28, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --- larger screens ------------------------------------------------------- */
+@media (min-width: 600px) {
+  .app { max-width: 520px; padding-top: 40px; }
+  .brand__name { font-size: 2rem; }
+  .sentence { min-height: 110px; }
+}

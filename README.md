@@ -66,8 +66,9 @@ app/
   llm.py       Gemini parser + deterministic regex fallback + sign guard
 tests/
   test_parser.py  20 sentences across Hinglish, Hindi and Gujarati
+  test_api.py     balance, name matching, FIFO ageing, validation
 data/          khatabol.db lives here (gitignored)
-static/        index.html, styles.css, app.js (step 9)
+static/        index.html, styles.css, app.js — no build step
 ```
 
 
@@ -92,7 +93,8 @@ Balance = `SUM(credits) − SUM(payments)`.
 - [x] Steps 1–3: scaffold, venv, SQLite schema, Pydantic models
 - [x] Step 4: Gemini parser (`app/llm.py`) + regex fallback + sign guard
 - [x] Step 5: `POST /api/parse`
-- [ ] Steps 6–8: entries / customers endpoints
-- [ ] Steps 9–11: frontend (capture, confirm, dues dashboard)
+- [x] Steps 6–8: entries / customers endpoints
+- [x] Steps 9–10: capture + confirm screens, voice input
+- [ ] Step 11: dues dashboard
 - [ ] Step 12: reminder generator + UPI link
 - [ ] Step 13: seed data and demo rehearsal

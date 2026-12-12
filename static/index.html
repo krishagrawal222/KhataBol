@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf7f2">
+<meta name="description" content="KhataBol — bolkar udhaar likho, hisaab apne aap.">
+<title>KhataBol — udhaar ka hisaab</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<main class="app">
+
+  <!-- ====================================================================
+       SCREEN 1 — CAPTURE
+       ==================================================================== -->
+  <section class="screen" id="screen-capture" aria-labelledby="capture-title">
+    <header class="brand">
+      <h1 class="brand__name" id="capture-title">KhataBol</h1>
+      <p class="brand__tag">Bolo ya likho — hisaab apne aap</p>
+    </header>
+
+    <div class="field">
+      <span class="field__label" id="lang-label">Bhasha</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="lang-label">
+        <button type="button" class="segmented__btn is-active" role="radio" aria-checked="true"
+                data-lang="hi" data-speech="hi-IN">हिंदी</button>
+        <button type="button" class="segmented__btn" role="radio" aria-checked="false"
+                data-lang="gu" data-speech="gu-IN">ગુજરાતી</button>
+        <button type="button" class="segmented__btn" role="radio" aria-checked="false"
+                data-lang="en" data-speech="en-IN">English</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="sentence">Kya hua?</label>
+      <textarea id="sentence" class="sentence" rows="3" maxlength="500"
+                placeholder="Ramesh ne 340 udhaar liya"
+                enterkeyhint="go" autocomplete="off" autocapitalize="sentences"
+                spellcheck="false" aria-describedby="status"></textarea>
+    </div>
+
+    <div class="examples" id="examples" aria-label="Examples">
+      <button type="button" class="chip" data-text="Ramesh ne 340 udhaar liya">Ramesh ne 340 udhaar liya</button>
+      <button type="button" class="chip" data-text="Ramesh ne 500 diya">Ramesh ne 500 diya</button>
+      <button type="button" class="chip" data-text="रमेश ने 200 का सामान उधार लिया">रमेश ने 200 का सामान उधार लिया</button>
+      <button type="button" class="chip" data-text="સુરેશે 450 ઉધાર લીધા">સુરેશે 450 ઉધાર લીધા</button>
+      <button type="button" class="chip" data-text="મહેશે 300 ચૂકવ્યા">મહેશે 300 ચૂકવ્યા</button>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn btn--mic" id="mic-btn">
+        <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"
+             fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="2.5" width="6" height="11" rx="3"></rect>
+          <path d="M5 11a7 7 0 0 0 14 0"></path>
+          <path d="M12 18v3.5"></path>
+        </svg>
+        <span id="mic-label">Bolke bolo</span>
+      </button>
+
+      <button type="button" class="btn btn--primary" id="parse-btn">
+        <span class="btn__label">Aage badho</span>
+        <span class="spinner" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- ====================================================================
+       SCREEN 2 — CONFIRM
+       Nothing is saved until "Confirm karo" is pressed.
+       ==================================================================== -->
+  <section class="screen screen--confirm" id="screen-confirm" hidden aria-labelledby="confirm-title">
+    <header class="brand brand--row">
+      <button type="button" class="link" id="back-btn">← Peeche</button>
+      <h2 class="brand__name brand__name--sm" id="confirm-title">Theek hai?</h2>
+    </header>
+
+    <p class="quoted" id="quoted-text"></p>
+
+    <div class="warn" id="confidence-warn" hidden>
+      <strong>Dhyaan se dekho.</strong>
+      <span id="warn-text">Parser ko poora yakeen nahi hai — amount aur naam check kar lo.</span>
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="name-input">Customer ka naam</label>
+      <input id="name-input" class="input" type="text" maxlength="80"
+             autocomplete="off" enterkeyhint="next" placeholder="Naam">
+    </div>
+
+    <!-- The amount is the biggest control on the screen. -->
+    <div class="field">
+      <label class="field__label" for="amount-input">Kitna?</label>
+      <div class="amount" id="amount-wrap">
+        <span class="amount__rupee" aria-hidden="true">₹</span>
+        <input id="amount-input" class="amount__input" type="number" inputmode="decimal"
+               min="1" step="1" placeholder="0" enterkeyhint="done">
+      </div>
+    </div>
+
+    <div class="field">
+      <span class="field__label" id="type-label">Kya hua?</span>
+      <div class="types" role="radiogroup" aria-labelledby="type-label">
+        <button type="button" class="type type--credit" role="radio" aria-checked="false"
+                data-type="gave_credit">
+          <span class="type__icon" aria-hidden="true">↑</span>
+          <span class="type__title">Udhaar diya</span>
+          <span class="type__hint">Balance badhega</span>
+        </button>
+        <button type="button" class="type type--paid" role="radio" aria-checked="false"
+                data-type="got_payment">
+          <span class="type__icon" aria-hidden="true">↓</span>
+          <span class="type__title">Paisa mila</span>
+          <span class="type__hint">Balance ghatega</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field__label" for="date-input">Tareekh</label>
+      <input id="date-input" class="input input--date" type="date">
+    </div>
+
+    <p class="items" id="items-line" hidden></p>
+
+    <div class="confirm-bar">
+      <button type="button" class="btn btn--primary btn--lg" id="save-btn">
+        <span class="btn__label">Confirm karo</span>
+        <span class="spinner" aria-hidden="true"></span>
+      </button>
+      <p class="status" id="confirm-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+</main>
+
+<noscript>
+  <p style="padding:16px;font-family:system-ui,sans-serif">
+    KhataBol chalane ke liye JavaScript chalu karna padega.
+  </p>
+</noscript>
+
+<script src="/app.js"></script>
+</body>
+</html>
